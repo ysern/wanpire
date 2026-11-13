@@ -10,7 +10,7 @@
 
 ## 3. On the box
 
-- [ ] 3.1 Deploy to the Pi and install; verify configuration 3, `cdc_ether`, the port in `wpbr0`, link up, `wanpire.service` active
+- [ ] 3.1 Deploy to the Pi and install; verify configuration 3, `cdc_ether`, the port in `wpbr0`, link up, `wanpire.service` active — **blocked (O12):** the box left the network during the first install, 2026-11-13; it needs the owner's power cycle
 - [ ] 3.2 De-authorise and re-authorise the adapter in sysfs (a re-plug); verify the same
 - [ ] 3.3 Reboot the Pi; verify the same, and that the page and the API answer
 - [ ] 3.4 Run the install tests on the box; record the assumptions in `docs/open-questions.md` and write the journal entry
