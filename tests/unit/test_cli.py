@@ -273,6 +273,9 @@ def test_serve_gives_the_api_roles_it_can_change(tmp_path, monkeypatch):
     assert isinstance(roles.modes, FakeModes) and roles.path == path
     assert roles.config is cfg
     assert roles.line_up
+    # the line is checked while up: a re-plugged adapter is set up again
+    from wanpire.adapters import read_link
+    assert roles.read_link is read_link
 
 
 def serve_with(monkeypatch, tmp_path, adapters):

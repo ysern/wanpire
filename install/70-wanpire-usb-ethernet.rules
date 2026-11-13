@@ -1,0 +1,7 @@
+# wanpire: USB Ethernet adapters kept on the USB configuration that works for the line
+# (written by install/install.sh; openspec/specs/install, "A known USB Ethernet adapter is kept
+# on its working configuration"). Matched by USB id only, never by interface name or address.
+#
+# AX88179B (0b95:1790): configuration 3, CDC ECM (cdc_ether). The kernel picks 2, CDC NCM
+# (cdc_ncm), which loses packets in the line's first second; 1, the vendor driver, sees no link.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0b95", ATTR{idProduct}=="1790", ATTR{bConfigurationValue}!="3", ATTR{bConfigurationValue}="3"

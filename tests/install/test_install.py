@@ -398,3 +398,38 @@ def test_the_driver_step_in_a_dry_run(box):
                  "install_fw", "/etc/modprobe.d/"):
         assert want in out, want
     assert files(box.root) == {}
+
+
+# -- the USB Ethernet adapter's configuration (keep-the-usb-adapter-on-ecm) ------------------
+
+RULE = "etc/udev/rules.d/70-wanpire-usb-ethernet.rules"
+
+
+def test_a_first_install_writes_the_udev_rule(box):
+    r = box(*ROLES)
+    rule = (box.root / RULE).read_text()
+    lines = [x for x in rule.splitlines() if x and not x.startswith("#")]
+    assert lines == ['ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", '
+                     'ATTR{idVendor}=="0b95", ATTR{idProduct}=="1790", '
+                     'ATTR{bConfigurationValue}!="3", ATTR{bConfigurationValue}="3"']
+    assert not any(k in lines[0] for k in ("KERNEL", "NAME", "address", "INTERFACE"))
+    assert mode(box.root / RULE) == 0o644
+    assert "wrote /" + RULE in r.stdout
+
+
+def test_a_second_install_leaves_the_rule_alone(box):
+    box(*ROLES)
+    out = box(*ROLES).stdout
+    assert "unchanged: /" + RULE in out
+
+
+def test_the_rule_in_a_dry_run(box):
+    r = box(*ROLES, "--dry-run")
+    assert "would write /" + RULE in r.stdout
+    assert not (box.root / RULE).exists()
+
+
+def test_uninstall_removes_the_rule(box):
+    box(*ROLES)
+    box("uninstall")
+    assert not (box.root / RULE).exists()

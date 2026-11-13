@@ -31,7 +31,7 @@ from dataclasses import fields
 from . import catalogue
 from .account import DEFAULT_PATH as ACCOUNT_PATH
 from .account import Account, InvalidAccount
-from .adapters import list_adapters
+from .adapters import list_adapters, read_link
 from .config import DEFAULT_PATH, InvalidConfig, load_config
 from .engine import DEFAULT_LIFETIME_S, CommandFailed, Engine, RefusedAdapter, run
 from .factory import FACTORY_PATH, NoFactoryCopy
@@ -99,7 +99,8 @@ def _serve(a) -> int:
     # `wanpire up` ran before this with the same check: the line is up unless something is
     # missing, and then the server's tick brings it up once the adapter is plugged in
     roles = Roles(cfg, list_adapters, modes=None if a.netns else make_modes(),
-                  path=None if a.netns else a.config, missing=missing)
+                  path=None if a.netns else a.config, missing=missing,
+                  read_link=None if a.netns else read_link)
     # the line's own lines (up at last, or why not) in the service's log, beside uvicorn's
     ours = logging.getLogger("wanpire")
     if not ours.handlers:

@@ -91,3 +91,20 @@ def list_adapters(sysfs_net: str = SYSFS_NET, runner=_run) -> list[Adapter]:
             can_be_ap=kind == "wifi" and _can_be_ap(path, runner),
         ))
     return out
+
+
+def read_link(name: str, sysfs_net: str = SYSFS_NET) -> tuple[int | None, str | None] | None:
+    """An interface's index and the bridge it is a port of (``None`` when it is in none), or
+    ``None`` when it does not exist. A new index under the same name is a new interface: the
+    kernel removed the old one and added this one (a re-plug, or a change of USB configuration)."""
+    path = os.path.join(sysfs_net, name)
+    if not os.path.isdir(path):
+        return None
+    index = _read(os.path.join(path, "ifindex"))
+    try:
+        ifindex = int(index) if index else None
+    except ValueError:
+        ifindex = None
+    master = os.path.join(path, "master")
+    bridge = os.path.basename(os.path.realpath(master)) if os.path.lexists(master) else None
+    return ifindex, bridge

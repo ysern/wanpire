@@ -105,3 +105,30 @@ def test_roles_from_a_configuration(sysfs):
                            {a.name: a for a in adapters})
     roles = {a.name: cfg.role(a.name) for a in adapters}
     assert roles == {"eth0": "inbound", "eth1": "outbound", "wlan0": "control", "br0": None}
+
+
+# -- read_link: an interface's index and bridge (keep-the-usb-adapter-on-ecm) ------------------
+
+def test_read_link_gives_the_index_and_the_bridge(tmp_path):
+    from wanpire.adapters import read_link
+    make_net(tmp_path, "wpbr0")
+    port = make_net(tmp_path, "eth1")
+    (port / "ifindex").write_text("7\n")
+    try:
+        os.symlink(tmp_path / "class" / "net" / "wpbr0", port / "master")
+    except (OSError, AttributeError):
+        pytest.skip("cannot create symlinks here")
+    assert read_link("eth1", str(tmp_path / "class" / "net")) == (7, "wpbr0")
+
+
+def test_read_link_without_a_bridge(tmp_path):
+    from wanpire.adapters import read_link
+    port = make_net(tmp_path, "eth1")
+    (port / "ifindex").write_text("9\n")
+    assert read_link("eth1", str(tmp_path / "class" / "net")) == (9, None)
+
+
+def test_read_link_of_a_missing_interface(tmp_path):
+    from wanpire.adapters import read_link
+    (tmp_path / "class" / "net").mkdir(parents=True)
+    assert read_link("eth1", str(tmp_path / "class" / "net")) is None

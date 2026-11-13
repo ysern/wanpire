@@ -6,7 +6,9 @@ The line's state lives here too. A line adapter that is not plugged in (a USB st
 state of the line, not a failure of the box: the server starts with the line **down**, says
 which adapter is missing, and ``watch`` (called on the server's tick) sets the mode up as soon
 as the adapter appears. Changing the roles while the line is down is the way out when the
-adapter is gone for good.
+adapter is gone for good. While the line is up, ``watch`` also notices a line adapter that the
+kernel removed and added again (a re-plug, or a change of its USB configuration): it is a new
+interface with the old name and no longer in the bridge, so the mode is set up again.
 
 The control adapter and the mode are not changed here: the control adapter carries the very
 session that would change it.
@@ -24,9 +26,11 @@ log = logging.getLogger(__name__)
 
 class Roles:
     def __init__(self, config: Config, list_adapters, modes=None, path: str | None = None,
-                 save=save_config, missing: tuple[str, ...] = ()):
+                 save=save_config, missing: tuple[str, ...] = (), read_link=None):
         """``missing``: the line adapters the box lacked when the server started (the line is
-        down until they appear); none, and the line is up, as ``wanpire up`` left it."""
+        down until they appear); none, and the line is up, as ``wanpire up`` left it.
+        ``read_link``: name -> (interface index, bridge) or None, as ``adapters.read_link``;
+        without it (a test bed) the line is not checked while it is up."""
         self.config = config
         self.list_adapters = list_adapters
         self.modes = modes
@@ -36,6 +40,8 @@ class Roles:
         self.missing = tuple(missing)
         self.line_up = not self.missing
         self._refusal: str | None = None  # why the last set-up was refused, while down
+        self.read_link = read_link
+        self._indexes: dict[str, int | None] = {}  # the line adapters' at the last check
 
     # -- the line's state -------------------------------------------------------------------
 
@@ -50,7 +56,11 @@ class Roles:
         """While the line is down, set the mode up once its adapters exist (the server's
         tick). A refused set-up is logged once per reason, shown in the status, and tried
         again at the next tick. A no-op without modes (a test bed) or with the line up."""
-        if self.line_up or self.modes is None:
+        if self.modes is None:
+            return
+        if self.line_up:
+            if self.read_link is not None:
+                self._check_the_line()
             return
         with self._lock:
             if self.line_up:
@@ -76,6 +86,50 @@ class Roles:
 
     def _line_is_up(self) -> None:
         self.line_up, self.missing, self._refusal = True, (), None
+        self._indexes = {}  # recorded afresh at the next check
+
+    def _check_the_line(self) -> None:
+        """With the line up: a line adapter gone takes the mode and the line down; one that came
+        back as a new interface, or a wired port out of the bridge, sets the mode up again."""
+        with self._lock:
+            if not self.line_up:
+                return
+            cfg = self.config
+            names = (cfg.inbound, cfg.outbound[0])
+            links = {name: self.read_link(name) for name in names}
+            gone = tuple(n for n in names if links[n] is None)
+            if gone:
+                self.modes.down(cfg)  # tolerant of the missing adapter
+                self.line_up, self.missing, self._refusal = False, gone, None
+                self._indexes = {}
+                log.warning("the line is down: %s", cfg.missing_reason(gone))
+                return
+            why = None
+            for name in names:
+                index, bridge = links[name]
+                if name in self._indexes and self._indexes[name] != index:
+                    why = f"{name} came back as a new interface"
+                    break
+                if (cfg.mode == "bridge" and name not in cfg.access_point_adapters
+                        and bridge != cfg.bridge_name):
+                    why = f"{name} is not in {cfg.bridge_name}"
+                    break
+            if why is None:
+                self._indexes = {name: links[name][0] for name in names}
+                return
+            log.info("%s: setting the line up again", why)
+            try:
+                adapters = {a.name: a for a in self.list_adapters()}
+                fresh = config_from_dict(cfg.to_dict(), adapters)
+                self.modes.down(cfg)
+                self.modes.up(fresh)
+            except Exception as e:  # ModeRefused, InvalidConfig, a failed command
+                log.warning("the line stays down: %s", e)
+                self.line_up, self.missing, self._refusal = False, (), str(e)
+                self._indexes = {}
+                return
+            self.config = fresh
+            self._indexes = {}  # the new interfaces' indexes, recorded at the next check
 
     # -- the roles ----------------------------------------------------------------------------
 

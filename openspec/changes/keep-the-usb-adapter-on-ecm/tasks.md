@@ -1,12 +1,12 @@
 ## 1. The rule in the install
 
-- [ ] 1.1 Failing tests in `tests/install/test_install.py`: a first install writes `etc/udev/rules.d/70-wanpire-usb-ethernet.rules` matching `0b95`/`1790`, setting configuration 3 only when it differs, naming no interface; a dry run says it would write it and replay the add event; uninstall removes it; a second install leaves it unchanged; then add `install/70-wanpire-usb-ethernet.rules` and the install and uninstall steps, and verify the tests pass (on Linux)
+- [x] 1.1 Failing tests in `tests/install/test_install.py`: a first install writes `etc/udev/rules.d/70-wanpire-usb-ethernet.rules` matching `0b95`/`1790`, setting configuration 3 only when it differs, naming no interface; a dry run says it would write it and replay the add event; uninstall removes it; a second install leaves it unchanged; then add `install/70-wanpire-usb-ethernet.rules` and the install and uninstall steps, and verify the tests pass (on Linux)
 
 ## 2. The line set up again
 
-- [ ] 2.1 Failing tests in `tests/unit/test_adapters.py`: `read_link` gives the index and the master's name from a fake sysfs, no master, and `None` for a missing interface; then implement and verify
-- [ ] 2.2 Failing tests in `tests/unit/test_roles.py`: with the line up, a new index sets the mode down and up once; a port out of the bridge in bridge mode does the same; an access point out of the bridge does not; a vanished adapter takes the mode down and the line down naming it, and its return sets it up; a refused set-up leaves the line down with the refusal; without `read_link` nothing changes; then implement in `Roles.watch` and verify
-- [ ] 2.3 Failing test in `tests/unit/test_cli.py` (or by reading): `serve` gives `Roles` the sysfs reader outside a test bed; then implement and verify `pytest tests/unit tests/ui` passes
+- [x] 2.1 Failing tests in `tests/unit/test_adapters.py`: `read_link` gives the index and the master's name from a fake sysfs, no master, and `None` for a missing interface; then implement and verify
+- [x] 2.2 Failing tests in `tests/unit/test_roles.py`: with the line up, a new index sets the mode down and up once; a port out of the bridge in bridge mode does the same; an access point out of the bridge does not; a vanished adapter takes the mode down and the line down naming it, and its return sets it up; a refused set-up leaves the line down with the refusal; without `read_link` nothing changes; then implement in `Roles.watch` and verify
+- [x] 2.3 Failing test in `tests/unit/test_cli.py` (or by reading): `serve` gives `Roles` the sysfs reader outside a test bed; then implement and verify `pytest tests/unit tests/ui` passes
 
 ## 3. On the box
 

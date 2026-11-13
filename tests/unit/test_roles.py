@@ -332,3 +332,104 @@ def test_the_roles_view_names_the_missing_adapter(tmp_path):
 
 def test_the_roles_view_names_nothing_missing(tmp_path, roles):
     assert box(tmp_path, roles).get("/api/v1/roles", headers=AUTH).json()["missing"] == []
+
+
+# -- a line adapter that comes back (keep-the-usb-adapter-on-ecm) ------------------------------
+
+def up_roles(tmp_path, links, present=None, modes=None, doc=DOC):
+    """Roles with the line up, as ``wanpire up`` left it; ``links`` is what the kernel says of
+    each interface, name -> (index, bridge), which a test changes between ticks."""
+    present = ADAPTERS if present is None else present
+    cfg = config_from_dict(doc, {a.name: a for a in present})
+    return Roles(cfg, list_adapters=lambda: present, modes=modes or RecordingModes(),
+                 path=str(tmp_path / "wanpire.json"), read_link=links.get)
+
+
+def test_a_line_adapter_with_a_new_index_sets_the_mode_up_again(tmp_path):
+    links = {"eth0": (2, "wpbr0"), "eth1": (5, "wpbr0")}
+    r = up_roles(tmp_path, links)
+    r.watch()
+    assert r.modes.calls == []  # first look: the indexes recorded
+    links["eth1"] = (6, None)  # re-plugged: a new interface of the same name, out of the bridge
+    r.watch()
+    assert r.modes.calls == [("down", "eth0", "eth1"), ("up", "eth0", "eth1")]
+    assert r.line_view() == {"up": True}
+    links["eth1"] = (6, "wpbr0")
+    r.watch()
+    assert len(r.modes.calls) == 2  # once
+
+
+def test_a_new_index_still_in_the_bridge_sets_the_mode_up_again(tmp_path):
+    links = {"eth0": (2, "wpbr0"), "eth1": (5, "wpbr0")}
+    r = up_roles(tmp_path, links)
+    r.watch()
+    links["eth1"] = (6, "wpbr0")
+    r.watch()
+    assert r.modes.calls == [("down", "eth0", "eth1"), ("up", "eth0", "eth1")]
+
+
+def test_a_port_out_of_the_bridge_sets_the_mode_up_again(tmp_path):
+    # the switch landed between `wanpire up` and the first tick: no index to compare yet
+    links = {"eth0": (2, "wpbr0"), "eth1": (6, None)}
+    r = up_roles(tmp_path, links)
+    r.watch()
+    assert r.modes.calls == [("down", "eth0", "eth1"), ("up", "eth0", "eth1")]
+
+
+def test_an_access_point_is_not_checked_for_the_bridge(tmp_path):
+    doc = dict(DOC, adapters={"control": "wlan0", "inbound": "eth0", "outbound": ["wlan1"]},
+               access_points={"wlan1": AP})
+    links = {"eth0": (2, "wpbr0"), "wlan1": (8, None)}
+    r = up_roles(tmp_path, links, doc=doc)
+    r.watch()
+    r.watch()
+    assert r.modes.calls == []
+
+
+def test_router_mode_does_not_look_for_a_bridge(tmp_path):
+    links = {"eth0": (2, None), "eth1": (5, None)}
+    r = up_roles(tmp_path, links, doc=dict(DOC, mode="router"))
+    r.watch()
+    assert r.modes.calls == []
+    links["eth1"] = (6, None)
+    r.watch()
+    assert r.modes.calls == [("down", "eth0", "eth1"), ("up", "eth0", "eth1")]
+
+
+def test_a_vanished_adapter_takes_the_line_down_and_its_return_sets_it_up(tmp_path):
+    present = list(ADAPTERS)
+    links = {"eth0": (2, "wpbr0"), "eth1": (5, "wpbr0")}
+    r = up_roles(tmp_path, links, present=present)
+    r.watch()
+    del links["eth1"]
+    present.remove(BY_NAME["eth1"])
+    r.watch()
+    assert r.modes.calls == [("down", "eth0", "eth1")]
+    assert r.line_view() == {"up": False, "missing": ["eth1"],
+                             "reason": "outbound adapter eth1 is not plugged in"}
+    links["eth1"] = (6, None)
+    present.append(BY_NAME["eth1"])
+    r.watch()
+    assert r.modes.calls == [("down", "eth0", "eth1"), ("up", "eth0", "eth1")]
+    assert r.line_up
+    links["eth1"] = (6, "wpbr0")
+    r.watch()
+    assert len(r.modes.calls) == 2
+
+
+def test_a_refused_set_up_again_leaves_the_line_down_with_the_refusal(tmp_path):
+    links = {"eth0": (2, "wpbr0"), "eth1": (5, "wpbr0")}
+    r = up_roles(tmp_path, links, modes=RecordingModes(fail_on="eth1"))
+    r.watch()
+    links["eth1"] = (6, None)
+    r.watch()
+    assert not r.line_up
+    assert r.line_view()["reason"] == "the access point on wlan1 did not come up: no channel"
+    r.watch()  # tried again at the next tick, by the line-down path
+    assert r.modes.calls == [("down", "eth0", "eth1"), ("up", "eth0", "eth1"),
+                             ("up", "eth0", "eth1")]
+
+
+def test_without_a_link_reader_the_line_up_is_left_alone(roles):
+    roles.watch()
+    assert roles.modes.calls == []

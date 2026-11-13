@@ -20,6 +20,10 @@
 #                                                (no apt, systemctl or netplan there)
 # Not plugged in yet? --no-check with all three roles named installs without looking for them.
 #
+# A USB Ethernet adapter the line is known to need on another USB configuration than the kernel
+# picks is switched by a udev rule the install writes (install/70-wanpire-usb-ethernet.rules),
+# at every plug and boot, and at once when the install writes the rule.
+#
 # Wi-Fi: a Wi-Fi adapter picked as inbound or outbound (on the web page) is an access point.
 #   --wifi-country CC   the regulatory country an access point needs (else the box's own, if set)
 #   --wifi-driver       build and install, through DKMS, the out-of-tree rtw89 driver for a USB
@@ -76,7 +80,7 @@ while [ $# -gt 0 ]; do
         --no-check) CHECK=0 ;;
         --apply-netplan) APPLY_NETPLAN=1 ;;
         --purge) PURGE=1 ;;
-        -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
     esac
     shift
@@ -114,6 +118,8 @@ OLD_TOKEN=/etc/wanpire/token  # the first version's; nothing reads it any more
 NETPLAN=/etc/netplan/60-wanpire.yaml
 UNIT=/etc/systemd/system/wanpire.service
 WANTS=/etc/systemd/system/multi-user.target.wants/wanpire.service
+UDEV_RULE=/etc/udev/rules.d/70-wanpire-usb-ethernet.rules
+UDEV_SOURCE=$HERE/70-wanpire-usb-ethernet.rules
 
 step() { printf '%-10s %s\n' "$1" "$2"; }
 
@@ -270,6 +276,13 @@ if [ "$ACTION" = uninstall ]; then
     remove "$UNIT"
     if [ "$STAGING" = 0 ] && command -v systemctl >/dev/null 2>&1; then
         run systemctl daemon-reload
+    fi
+    if [ -e "$(P "$UDEV_RULE")" ]; then
+        remove "$UDEV_RULE"
+        if [ "$STAGING" = 0 ] && command -v udevadm >/dev/null 2>&1; then
+            run udevadm control --reload-rules
+            step udev "an adapter the rule switched keeps its configuration until it is plugged in again"
+        fi
     fi
     if [ -e "$(P "$NETPLAN")" ]; then
         remove "$NETPLAN"
@@ -475,6 +488,23 @@ if [ "$STAGING" = 1 ] || [ -d /etc/netplan ]; then
     fi
 else
     step netplan "no netplan here: give $([ "$MODE" = bridge ] && echo "$INBOUND and ")$OUTBOUND no address (no DHCP, no IPv6 autoconfiguration) in your network configuration"
+fi
+
+# A known USB Ethernet adapter on the configuration that works for the line, by USB id. When
+# the rule is new or changed, the add event of each matching device is replayed, so one that is
+# plugged in now switches too (the kernel removes its interface and adds it again; the server
+# puts it back on the line).
+if write_file "$UDEV_RULE" 644 udev < "$UDEV_SOURCE"; then
+    if [ "$STAGING" = 0 ]; then
+        run udevadm control --reload-rules
+        sed -n 's/.*ATTR{idVendor}=="\([0-9a-f]*\)".*ATTR{idProduct}=="\([0-9a-f]*\)".*/\1 \2/p' \
+            "$UDEV_SOURCE" | while read -r vendor product; do
+            run udevadm trigger --action=add --subsystem-match=usb \
+                --attr-match=idVendor="$vendor" --attr-match=idProduct="$product"
+        done
+    else
+        step udev "the rule acts on the box itself, at the next plug or boot"
+    fi
 fi
 
 unit_changed=0
