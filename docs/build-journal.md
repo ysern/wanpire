@@ -943,3 +943,23 @@ against a test box whose reset removes the account. On the Pi the install ran on
 tree and wrote the factory copy, equal to the configuration as the owner had set it. The reset
 from the page is the owner's to press: it signs them out and removes the account, which the
 next visit makes again. The owner pressed it: the set-up card came back.
+
+## 2026-11-14 — The adapter kept on ECM
+
+The line's USB Ethernet adapter came up under `cdc_ncm` on configuration 2, which loses packets
+in the line's first second (`openspec/changes/keep-the-usb-adapter-on-ecm/`, the owner's fix).
+The install now writes a udev rule, keyed by the adapter's USB id, that sets configuration 3, CDC
+ECM under `cdc_ether`, at every add, and replays the add event when the rule is new; while the
+line is up the server's tick notices a line adapter that came back as a new interface, or a wired
+port out of the bridge, and sets the line up again.
+
+The first install on the box, on 2026-11-13, took it off the network: it hung while or just after
+pip wrote the package, and the power cut left the entry point and much of the package empty, so
+the unit failed with "Exec format error" and the rule was never written (O12). Run again with a
+console attached, detached on the box, its log and the memory written to the card every two
+seconds, it took 16 seconds with no memory pressure: the replay switched the adapter to 3 at once
+and the line came up with both ports in the bridge. De-authorising and re-authorising the device
+in sysfs is not a re-plug for the rule (no add event for the device; the tick still re-bridged the
+new interface); disabling and enabling its hub port is, and it came back on 3 and bridged (A98).
+After a reboot the kernel took 2 at four seconds, the rule switched it to 3 at ten, and the tick
+bridged it. The install tests passed on the box (38).

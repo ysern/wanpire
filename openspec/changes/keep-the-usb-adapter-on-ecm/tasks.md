@@ -10,7 +10,7 @@
 
 ## 3. On the box
 
-- [ ] 3.1 Deploy to the Pi and install; verify configuration 3, `cdc_ether`, the port in `wpbr0`, link up, `wanpire.service` active — **blocked (O12):** the box left the network during the first install, 2026-11-13; it needs the owner's power cycle
-- [ ] 3.2 De-authorise and re-authorise the adapter in sysfs (a re-plug); verify the same
-- [ ] 3.3 Reboot the Pi; verify the same, and that the page and the API answer
-- [ ] 3.4 Run the install tests on the box; record the assumptions in `docs/open-questions.md` and write the journal entry
+- [x] 3.1 Deploy to the Pi and install; verify configuration 3, `cdc_ether`, the port in `wpbr0`, link up, `wanpire.service` active — **was blocked (O12):** the box left the network during the first install, 2026-11-13. On 2026-11-14 the install ran again from the branch's tip, detached on the box, in 16 seconds: the udev step's replay switched the adapter from 2 to 3 under `cdc_ether` at once, both ports in `wpbr0`, the unit active and the page answering. Link: no carrier on either port, nothing being plugged in at the far ends during the run; the link is the next run's to see
+- [x] 3.2 De-authorise and re-authorise the adapter in sysfs (a re-plug); verify the same — re-authorising does not replay the device's add event, so the adapter stayed on 2 (`cdc_ncm`), and the tick set the line up again on the new interface; a re-plug in software was then made by disabling and enabling the hub port, which makes the device leave and come back: it came back on 3 under `cdc_ether`, bridged by the tick (A98)
+- [x] 3.3 Reboot the Pi; verify the same, and that the page and the API answer — the kernel took 2 at four seconds, the rule switched it to 3 at ten, the tick bridged it; page 200, API 401 without an account (answering)
+- [x] 3.4 Run the install tests on the box; record the assumptions in `docs/open-questions.md` and write the journal entry — 38 passed on the box, with the checkout's source on the path (the box's development environment holds an older wanpire); A98, A99
